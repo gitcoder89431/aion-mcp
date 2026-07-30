@@ -3,7 +3,7 @@ import { createMcpHandler, getMcpAuthContext } from "agents/mcp";
 import { z } from "zod";
 import { registerAgentTools } from "./tools/agents.js";
 import { registerPackTools } from "./tools/packs.js";
-import { workerFetch } from "./client.js";
+import { workerFetch, type WorkerAuth } from "./client.js";
 import type { AuthProps, Env } from "./types.js";
 
 // Module-level cache persists across requests within the same Worker instance
@@ -12,9 +12,9 @@ let cachedSpec: unknown = null;
 export function buildMcpHandler(env: Env) {
   const handler = createMcpHandler((_ctx) => {
     const server = new McpServer({ name: "aion-mcp", version: "1.0.0" });
-    registerAgentTools(server, env.AION_WORKER);
-    registerPackTools(server, env.AION_WORKER);
-    registerOpenApiTools(server, env.AION_WORKER);
+    registerAgentTools(server, env.AION_WORKER, env.AION_MCP_SECRET);
+    registerPackTools(server, env.AION_WORKER, env.AION_MCP_SECRET);
+    registerOpenApiTools(server, env.AION_WORKER, env.AION_MCP_SECRET);
     return server;
   });
 
@@ -27,7 +27,7 @@ export function buildMcpHandler(env: Env) {
 
 // OpenAPI tool pair — search the spec then execute any endpoint.
 // Complements the curated tools for any endpoint not covered by named tools.
-function registerOpenApiTools(server: McpServer, worker: Fetcher) {
+function registerOpenApiTools(server: McpServer, worker: Fetcher, serviceSecret: string) {
   async function getSpec(): Promise<unknown> {
     if (cachedSpec) return cachedSpec;
     const resp = await worker.fetch("https://aion-worker.internal/openapi.json");
@@ -65,8 +65,10 @@ function registerOpenApiTools(server: McpServer, worker: Fetcher) {
     const props = ctx?.props as AuthProps | undefined;
     if (!props && !args.summon_token) return text("Error: Not authenticated", true);
 
-    const token = args.summon_token ?? props!.clerkJwt;
-    const { data, status } = await workerFetch(worker, token, args.method, args.path, args.body);
+    const auth: WorkerAuth = args.summon_token
+      ? { type: "bearer", token: args.summon_token }
+      : { type: "service", userId: props!.userId, secret: serviceSecret };
+    const { data, status } = await workerFetch(worker, auth, args.method, args.path, args.body);
 
     const body = JSON.stringify(data, null, 2);
     const out = body.length > 6000 ? body.slice(0, 6000) + "\n\n[truncated — use pagination]" : body;

@@ -4,7 +4,15 @@ import { workerFetch, workerError } from "../client.js";
 import { getMcpAuthContext } from "agents/mcp";
 import type { AuthProps } from "../types.js";
 
-export function registerPackTools(server: McpServer, worker: Fetcher) {
+export function registerPackTools(server: McpServer, worker: Fetcher, serviceSecret: string) {
+  function svcAuth(props: AuthProps) {
+    return { type: "service" as const, userId: props.userId, secret: serviceSecret };
+  }
+
+  function authProps(): AuthProps | undefined {
+    return getMcpAuthContext()?.props as AuthProps | undefined;
+  }
+
   // create_pack — POST /v1/packs
   server.registerTool("create_pack", {
     description: "Create an event pack with agent_context (role instructions), note_guidance (checkpoint format), and timed events. Assign to agents so they know their schedule and output format.",
@@ -16,9 +24,9 @@ export function registerPackTools(server: McpServer, worker: Fetcher) {
       visibility: z.enum(["private", "shared", "public"]).default("private").optional(),
     },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "POST", "/v1/packs", args);
+    const { data, status } = await workerFetch(worker, svcAuth(props), "POST", "/v1/packs", args);
     if (status !== 201) return err(workerError(status, data));
     return ok(data);
   });
@@ -31,9 +39,9 @@ export function registerPackTools(server: McpServer, worker: Fetcher) {
       offset: z.number().int().min(0).default(0).optional(),
     },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "GET",
+    const { data, status } = await workerFetch(worker, svcAuth(props), "GET",
       `/v1/me/packs?limit=${args.limit ?? 50}&offset=${args.offset ?? 0}`);
     if (status !== 200) return err(workerError(status, data));
     return ok(data);
@@ -44,9 +52,9 @@ export function registerPackTools(server: McpServer, worker: Fetcher) {
     description: "Get a pack by ID including all its events with starts_at/ends_at for countdown math.",
     inputSchema: { pack_id: z.string().describe("Pack ID (pk_...).") },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "GET", `/v1/packs/${args.pack_id}`);
+    const { data, status } = await workerFetch(worker, svcAuth(props), "GET", `/v1/packs/${args.pack_id}`);
     if (status !== 200) return err(workerError(status, data));
     return ok(data);
   });
@@ -59,9 +67,9 @@ export function registerPackTools(server: McpServer, worker: Fetcher) {
       pack_id: z.string().describe("Pack ID (pk_...)."),
     },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "POST",
+    const { data, status } = await workerFetch(worker, svcAuth(props), "POST",
       `/v1/agents/${args.agent_id}/packs`, { pack_id: args.pack_id });
     if (status !== 201) return err(workerError(status, data));
     return ok(data);

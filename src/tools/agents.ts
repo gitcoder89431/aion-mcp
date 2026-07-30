@@ -9,7 +9,15 @@ const ALL_SCOPES = [
   "note:write", "pack:read", "context:read",
 ] as const;
 
-export function registerAgentTools(server: McpServer, worker: Fetcher) {
+export function registerAgentTools(server: McpServer, worker: Fetcher, serviceSecret: string) {
+  function svcAuth(props: AuthProps) {
+    return { type: "service" as const, userId: props.userId, secret: serviceSecret };
+  }
+
+  function authProps(): AuthProps | undefined {
+    return getMcpAuthContext()?.props as AuthProps | undefined;
+  }
+
   // spawn_agent — POST /v1/me/agents
   server.registerTool("spawn_agent", {
     description: "Create a new AI agent owned by you. Starts claimed_active with a summon token in one call. Returns agent_id, summon_token (store this), and agent_secret. Use to spawn subagents for an orchestrator workflow.",
@@ -21,9 +29,9 @@ export function registerAgentTools(server: McpServer, worker: Fetcher) {
       ttl_seconds: z.number().int().min(60).max(2592000).optional().describe("Summon token TTL in seconds. Default 86400."),
     },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "POST", "/v1/me/agents", {
+    const { data, status } = await workerFetch(worker, svcAuth(props), "POST", "/v1/me/agents", {
       display_name: args.display_name,
       description: args.description,
       session_label: args.session_label,
@@ -42,9 +50,9 @@ export function registerAgentTools(server: McpServer, worker: Fetcher) {
       offset: z.number().int().min(0).default(0).optional(),
     },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "GET",
+    const { data, status } = await workerFetch(worker, svcAuth(props), "GET",
       `/v1/me/agents?limit=${args.limit ?? 50}&offset=${args.offset ?? 0}`);
     if (status !== 200) return err(workerError(status, data));
     return ok(data);
@@ -55,14 +63,15 @@ export function registerAgentTools(server: McpServer, worker: Fetcher) {
     description: "Get a single owned agent by ID. Includes checkpoint_count.",
     inputSchema: { agent_id: z.string().describe("Agent ID (agt_...).") },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "GET", `/v1/me/agents/${args.agent_id}`);
+    const { data, status } = await workerFetch(worker, svcAuth(props), "GET", `/v1/me/agents/${args.agent_id}`);
     if (status !== 200) return err(workerError(status, data));
     return ok(data);
   });
 
   // read_timeline — GET /v1/agents/:id/checkpoints via summon token
+  // Uses bearer auth (not service auth) because summon tokens are agent-scoped
   server.registerTool("read_timeline", {
     description: "Read a subagent's checkpoint history via its summon token. Parse STATUS: from the last checkpoint to know current state (working|blocked|complete).",
     inputSchema: {
@@ -73,10 +82,9 @@ export function registerAgentTools(server: McpServer, worker: Fetcher) {
     },
   }, async (args) => {
     const path = `/v1/agents/${args.agent_id}/checkpoints?limit=${args.limit ?? 20}${args.before ? `&before=${args.before}` : ""}`;
-    const { data, status } = await workerFetch(worker, args.summon_token, "GET", path);
+    const { data, status } = await workerFetch(worker, { type: "bearer", token: args.summon_token }, "GET", path);
     if (status !== 200) return err(workerError(status, data));
 
-    // Surface last STATUS line as a quick summary
     const d = data as { checkpoints?: Array<{ id: number; note: string; created_at: string }> };
     let summary = "";
     if (d.checkpoints?.length) {
@@ -97,9 +105,9 @@ export function registerAgentTools(server: McpServer, worker: Fetcher) {
       session_label: z.string().max(64).optional(),
     },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "POST",
+    const { data, status } = await workerFetch(worker, svcAuth(props), "POST",
       `/v1/agents/${args.agent_id}/summons`, {
         scopes: args.scopes,
         ttl_seconds: args.ttl_seconds ?? 86400,
@@ -117,9 +125,9 @@ export function registerAgentTools(server: McpServer, worker: Fetcher) {
       token_id: z.number().int().describe("Token ID returned by spawn_agent or issue_summon."),
     },
   }, async (args) => {
-    const props = getMcpAuthContext()?.props as AuthProps | undefined;
+    const props = authProps();
     if (!props) return err("Not authenticated");
-    const { data, status } = await workerFetch(worker, props.clerkJwt, "DELETE",
+    const { data, status } = await workerFetch(worker, svcAuth(props), "DELETE",
       `/v1/agents/${args.agent_id}/summons/${args.token_id}`);
     if (status !== 200) return err(workerError(status, data));
     return ok(data);
