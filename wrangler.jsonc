@@ -1,0 +1,25 @@
+{
+  "name": "aion-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-07-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // KV namespace for OAuth token storage (workers-oauth-provider)
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "396cab50dd0340a28c342683c2c1b56d",
+      "preview_id": "396cab50dd0340a28c342683c2c1b56d"
+    }
+  ],
+
+  // Service Binding to aion-worker — avoids same-zone workers.dev fetch restriction (error 1042)
+  "services": [
+    { "binding": "AION_WORKER", "service": "aion-worker" }
+  ]
+
+  // Secrets (set via Doppler → wrangler secret put):
+  //   CLERK_JWKS_URL       — https://[instance].clerk.accounts.dev/.well-known/jwks.json
+  //   CLERK_ISSUER         — https://[instance].clerk.accounts.dev
+  //   COOKIE_ENCRYPTION_KEY — 32-byte hex for signing state cookies
+}
