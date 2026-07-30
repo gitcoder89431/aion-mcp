@@ -112,7 +112,7 @@ export default {
 
           // Redirect to Clerk OIDC
           // Requires: Clerk Dashboard → Configure → OAuth Applications → Create
-          // Redirect URI must include: https://aion-mcp.leafx54.workers.dev/callback
+          // Redirect URI must include: https://<your-worker>.workers.dev/callback
           const clerkUrl = new URL(`${e.CLERK_ISSUER}/oauth/authorize`);
           clerkUrl.searchParams.set("client_id", e.CLERK_OAUTH_CLIENT_ID);
           clerkUrl.searchParams.set("redirect_uri", `${url.origin}/callback`);
