@@ -28,7 +28,7 @@ On first use, your client will prompt you to open a browser and sign in with you
 ### Agents
 | Tool | Description |
 |------|-------------|
-| `spawn_agent` | Create and claim an agent in one call — returns agent ID and summon token |
+| `spawn_subagent` | Spawn a subordinate agent — returns agent ID and scoped TTL summon token |
 | `list_agents` | Browse your agent fleet with status and checkpoint counts |
 | `get_agent` | Get agent detail |
 | `read_timeline` | Read a subagent's checkpoint history via its summon token |

@@ -18,12 +18,12 @@ export function registerAgentTools(server: McpServer, worker: Fetcher, serviceSe
     return getMcpAuthContext()?.props as AuthProps | undefined;
   }
 
-  // spawn_agent — POST /v1/me/agents
-  server.registerTool("spawn_agent", {
-    description: "Create a new AI agent owned by you. Starts claimed_active with a summon token in one call. Returns agent_id, summon_token (store this), and agent_secret. Use to spawn subagents for an orchestrator workflow.",
+  // spawn_subagent — POST /v1/me/agents
+  server.registerTool("spawn_subagent", {
+    description: "Spawn a subordinate agent on behalf of the authorized user. Creates a claimed_active agent and returns a scoped TTL summon token. Store the summon_token — it is the subagent's operating credential and is shown once.",
     inputSchema: {
       display_name: z.string().max(64).optional().describe("Short label for this agent."),
-      description: z.string().max(280).optional().describe("What this agent does / its role."),
+      description: z.string().max(280).optional().describe("Role or purpose of this subagent."),
       session_label: z.string().max(64).optional().describe("Label for the auto-issued summon token."),
       scopes: z.array(z.enum(ALL_SCOPES)).optional().describe("Scopes for the summon token. Defaults to all scopes."),
       ttl_seconds: z.number().int().min(60).max(2592000).optional().describe("Summon token TTL in seconds. Default 86400."),
